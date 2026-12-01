@@ -100,6 +100,19 @@ export function ImageManager({
   return (
     <div className="mt-10 max-w-2xl">
       <p className="text-sm font-semibold text-ink">Fotos y videos del producto</p>
+      <div className="mt-3 rounded-lg border border-amber-line bg-amber-soft px-4 py-3 text-xs text-ink">
+        <p className="font-semibold">
+          Formato recomendado: vertical, 1360 × 1680 px (proporción 17:21), JPG o WEBP de menos de 1 MB.
+        </p>
+        <ul className="mt-1.5 list-disc pl-4 text-ink-soft">
+          <li>La foto principal se ve entera; con otra proporción quedan bordes borrosos.</li>
+          <li>Dejá libre la esquina superior izquierda: ahí va la etiqueta de descuento.</li>
+          <li>
+            Centrá el producto: las fotos &quot;Al carrusel&quot; (portada) y la segunda foto de la tarjeta se
+            recortan.
+          </li>
+        </ul>
+      </div>
       {error && <p className="mt-2 text-sm text-err-ink">{error}</p>}
 
       {items.length > 0 && (
