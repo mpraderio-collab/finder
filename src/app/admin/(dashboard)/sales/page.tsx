@@ -14,15 +14,16 @@ export default async function AdminSalesPage(
   props: PageProps<"/admin/sales">,
 ) {
   const searchParams = await props.searchParams;
-  const unpaidFilter =
-    (typeof searchParams?.filter === "string" ? searchParams.filter : undefined) ===
-    "unpaid";
+  const filterParam = typeof searchParams?.filter === "string" ? searchParams.filter : undefined;
+  const unpaidFilter = filterParam === "unpaid";
+  const draftFilter = filterParam === "draft";
 
   const sales = await db.order.findMany({
     where: {
       channel: "manual",
       // Mismo criterio que "Por cobrar" del dashboard.
       ...(unpaidFilter && { isPaid: false, status: { in: ["paid", "shipped"] } }),
+      ...(draftFilter && { status: "draft" }),
     },
     orderBy: { createdAt: "desc" },
     include: { items: true },
@@ -45,9 +46,9 @@ export default async function AdminSalesPage(
         Ventas cargadas a mano (en persona, por WhatsApp, en una feria, etc.),
         aparte de las compras hechas en la página.
       </p>
-      {unpaidFilter && (
+      {(unpaidFilter || draftFilter) && (
         <p className="mt-1 flex items-center gap-2 text-sm text-ink-soft">
-          Mostrando solo ventas por cobrar.
+          {draftFilter ? "Mostrando solo borradores." : "Mostrando solo ventas por cobrar."}
           <Link href="/admin/sales" className="font-semibold text-blue hover:text-navy">
             Ver todas
           </Link>
@@ -58,7 +59,9 @@ export default async function AdminSalesPage(
         <p className="mt-10 text-ink-soft">
           {unpaidFilter
             ? "No hay ventas por cobrar ahora mismo."
-            : "Todavía no cargaste ninguna venta manual."}
+            : draftFilter
+              ? "No tenés ventas en borrador."
+              : "Todavía no cargaste ninguna venta manual."}
         </p>
       ) : (
         <div className="mt-6 overflow-x-auto rounded-xl border border-line bg-bg">

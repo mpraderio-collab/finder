@@ -102,6 +102,7 @@ export default async function AdminDashboardPage(
     recentOnlineOrders,
     recentManualSales,
     unpaidOrders,
+    draftSales,
     viewContentCount,
     addToCartCount,
     initiateCheckoutCount,
@@ -143,6 +144,12 @@ export default async function AdminDashboardPage(
       where: { isPaid: false, status: { in: ["paid", "shipped"] } },
       orderBy: { createdAt: "desc" },
       select: { id: true, customerName: true, total: true, status: true, createdAt: true },
+    }),
+    // Ventas manuales cargadas pero todavía sin confirmar (no tocan stock ni ingresos).
+    db.order.findMany({
+      where: { channel: "manual", status: "draft" },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, customerName: true, total: true, createdAt: true },
     }),
     db.analyticsEvent.count({
       where: { type: "view_content", ...(since && { createdAt: { gte: since } }) },
@@ -254,6 +261,12 @@ export default async function AdminDashboardPage(
   const stats = [
     { label: "Pedidos pendientes", value: pendingCount, href: "/admin/orders?status=pending" },
     { label: "Carritos activos", value: activeCartCount, href: "/admin/orders?status=cart" },
+    {
+      label: "Ventas borradores",
+      value: draftSales.length,
+      warn: draftSales.length > 0,
+      href: "/admin/sales?filter=draft",
+    },
     // Estas 3 suman pedidos web + ventas manuales, así que van al informe
     // de ventas (que agrupa ambos canales) y no a /admin/orders (solo web).
     { label: "Ventas confirmadas", value: paidOrders.length, href: "/admin/reports/sales?from=2000-01-01" },
@@ -542,6 +555,44 @@ export default async function AdminDashboardPage(
                     className="rounded-lg border border-border-btn bg-bg px-2.5 py-1 text-xs font-semibold text-navy hover:bg-surface"
                   >
                     Ver
+                  </Link>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {draftSales.length > 0 && (
+        <div className="mt-8 rounded-xl border border-line bg-bg p-5">
+          <div className="flex items-baseline justify-between gap-4">
+            <p className="font-heading text-lg font-bold text-navy">
+              Ventas borradores ({draftSales.length})
+            </p>
+            <Link
+              href="/admin/sales?filter=draft"
+              className="font-heading text-sm font-bold text-blue hover:text-navy"
+            >
+              Ver todas →
+            </Link>
+          </div>
+          <p className="mt-1 text-sm text-ink-soft">
+            Cargadas pero sin confirmar: todavía no descuentan stock ni suman a los ingresos.
+          </p>
+          <ul className="mt-3 flex flex-col gap-2">
+            {draftSales.slice(0, 8).map((sale) => (
+              <li key={sale.id} className="flex items-center justify-between gap-3 text-sm">
+                <span className="min-w-0 truncate text-ink">
+                  {sale.customerName || "Cliente"}{" "}
+                  <span className="text-ink-faint">· {sale.createdAt.toLocaleDateString("es-AR")}</span>
+                </span>
+                <span className="flex shrink-0 items-center gap-3">
+                  <span className="font-semibold text-ink">{formatPrice(sale.total)}</span>
+                  <Link
+                    href={`/admin/sales/${sale.id}/edit`}
+                    className="rounded-lg border border-border-btn bg-bg px-2.5 py-1 text-xs font-semibold text-navy hover:bg-surface"
+                  >
+                    Editar
                   </Link>
                 </span>
               </li>
