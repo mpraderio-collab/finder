@@ -29,6 +29,22 @@ export default async function AdminSalesPage(
     include: { items: true },
   });
 
+  // Resumen de lo que se está viendo (respeta el filtro). Las canceladas no
+  // son venta y los borradores todavía no cuentan: van aparte.
+  const confirmed = sales.filter((s) => s.status === "paid" || s.status === "shipped");
+  const drafts = sales.filter((s) => s.status === "draft");
+  const sum = (rows: { total: number }[]) => rows.reduce((n, r) => n + r.total, 0);
+  const collected = sum(confirmed.filter((s) => s.isPaid));
+  const toCollect = sum(confirmed.filter((s) => !s.isPaid));
+  const units = confirmed.reduce((n, s) => n + s.items.reduce((m, i) => m + i.quantity, 0), 0);
+  const summary = [
+    { label: "Ventas confirmadas", value: String(confirmed.length), hint: `${units} ${units === 1 ? "unidad" : "unidades"}` },
+    { label: "Total vendido", value: formatPrice(sum(confirmed)) },
+    { label: "Cobrado", value: formatPrice(collected), tone: "text-ok-ink" },
+    { label: "Por cobrar", value: formatPrice(toCollect), tone: toCollect > 0 ? "text-amber-ink" : undefined },
+    { label: "Borradores", value: String(drafts.length), hint: formatPrice(sum(drafts)) },
+  ];
+
   return (
     <div>
       <div className="flex items-center justify-between">
@@ -53,6 +69,20 @@ export default async function AdminSalesPage(
             Ver todas
           </Link>
         </p>
+      )}
+
+      {sales.length > 0 && (
+        <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-5">
+          {summary.map((item) => (
+            <div key={item.label} className="rounded-xl border border-line bg-bg p-4">
+              <p className="text-xs text-ink-soft">{item.label}</p>
+              <p className={`mt-1 font-heading text-xl font-extrabold tabular-nums ${item.tone ?? "text-navy"}`}>
+                {item.value}
+              </p>
+              {item.hint && <p className="mt-0.5 text-xs text-ink-faint tabular-nums">{item.hint}</p>}
+            </div>
+          ))}
+        </div>
       )}
 
       {sales.length === 0 ? (
