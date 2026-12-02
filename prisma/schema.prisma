@@ -515,3 +515,16 @@ model MlOrderItem {
   @@index([mlItemId])
   @@index([productId])
 }
+
+// Cuenta de Mercado Libre conectada (OAuth). Una sola fila: id fijo "main".
+// El refresh token rota en cada renovación, por eso se guarda de nuevo cada vez.
+model MlConnection {
+  id           String   @id @default("main")
+  sellerId     String
+  nickname     String   @default("")
+  accessToken  String
+  refreshToken String
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}

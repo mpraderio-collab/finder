@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { db } from "@/lib/db";
 import { formatPrice } from "@/lib/products";
 import { getSiteSettings } from "@/lib/settings";
 import { calculateMlMargin } from "@/lib/mercadolibre/margin";
+import { ConnectionPanel } from "./ConnectionPanel";
 
 const statusLabels: Record<string, string> = {
   paid: "Pagada",
@@ -32,6 +34,10 @@ function monthRange(param: string | undefined) {
 export default async function MercadoLibrePage(props: PageProps<"/admin/mercadolibre">) {
   const searchParams = await props.searchParams;
   const range = monthRange(typeof searchParams?.month === "string" ? searchParams.month : undefined);
+  const requestHeaders = await headers();
+  const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host") ?? "localhost:3000";
+  const protocol = requestHeaders.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  const origin = `${protocol}://${host}`;
 
   const [orders, settings, linkedCount] = await Promise.all([
     db.mlOrder.findMany({
@@ -95,6 +101,8 @@ export default async function MercadoLibrePage(props: PageProps<"/admin/mercadol
         </Link>
       </div>
 
+      <ConnectionPanel origin={origin} searchParams={searchParams ?? {}} />
+
       <form method="get" className="mt-6 flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1.5">
           <span className="text-xs text-ink-soft">Mes</span>
@@ -135,8 +143,8 @@ export default async function MercadoLibrePage(props: PageProps<"/admin/mercadol
 
       {rows.length === 0 ? (
         <p className="mt-10 text-ink-soft">
-          No hay ventas de Mercado Libre importadas en este mes. Las ventas aparecen acá apenas se
-          conecta la cuenta de Mercado Libre.
+          No hay ventas de Mercado Libre importadas en este mes. Si todavía no conectaste la cuenta,
+          hacelo arriba; las ventas aparecen acá apenas se sincronizan.
         </p>
       ) : (
         <div className="mt-6 overflow-x-auto rounded-xl border border-line bg-bg">

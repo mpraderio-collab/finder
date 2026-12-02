@@ -6,6 +6,7 @@ export type MlApiOrder = {
   status: string;
   date_created: string;
   total_amount: number;
+  seller?: { id?: number | string | null } | null;
   buyer?: { nickname?: string | null } | null;
   shipping?: { id?: number | string | null } | null;
   order_items: MlApiOrderItem[];

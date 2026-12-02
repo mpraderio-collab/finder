@@ -6,6 +6,7 @@ import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { normalizeMlItemId } from "@/lib/mercadolibre/listing";
 import { relinkMlItems } from "@/lib/mercadolibre/import";
+import { syncRecentOrders } from "@/lib/mercadolibre/sync";
 
 async function requireAdmin() {
   const session = await auth();
@@ -74,4 +75,28 @@ export async function deleteListing(id: string): Promise<{ error?: string }> {
   ]);
   revalidateMl();
   return {};
+}
+
+// Trae de Mercado Libre las ventas de los últimos días (por si algún aviso se
+// perdió o para sumar ventas anteriores). Es idempotente.
+export async function syncMercadoLibre(formData: FormData) {
+  await requireAdmin();
+  const days = Math.min(Math.max(Number(formData.get("days")) || 30, 1), 180);
+  let target = "/admin/mercadolibre?sync_error=1";
+  try {
+    const { imported } = await syncRecentOrders(days);
+    target = `/admin/mercadolibre?synced=${imported}`;
+  } catch (err) {
+    console.error("Mercado Libre: falló la sincronización manual", err);
+  }
+  revalidateMl();
+  redirect(target);
+}
+
+// Borra la conexión guardada. Las ventas ya importadas se conservan.
+export async function disconnectMercadoLibre() {
+  await requireAdmin();
+  await db.mlConnection.deleteMany();
+  revalidateMl();
+  redirect("/admin/mercadolibre?disconnected=1");
 }
