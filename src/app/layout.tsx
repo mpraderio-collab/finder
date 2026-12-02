@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Manrope, DM_Sans, Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { CartProvider } from "@/lib/cart-context";
 import { WhatsAppButtonGate } from "@/components/WhatsAppButtonGate";
 import { PageViewTracker } from "@/components/PageViewTracker";
@@ -9,26 +9,34 @@ import { TransferBanner } from "@/components/TransferBanner";
 import { getBannerMessages } from "@/lib/promo-banner";
 import "./globals.css";
 
-const manrope = Manrope({
+// Tipografías propias (latin, variables): evitan descargar de Google Fonts en
+// cada build, que a veces falla y tira abajo el despliegue.
+const manrope = localFont({
+  src: "./fonts/Manrope.woff2",
   variable: "--font-display",
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
+  weight: "500 800",
+  display: "swap",
 });
 
-const dmSans = DM_Sans({
+const dmSans = localFont({
+  src: "./fonts/DMSans.woff2",
   variable: "--font-body",
-  subsets: ["latin"],
-  weight: ["400", "500", "700"],
+  weight: "400 700",
+  display: "swap",
 });
 
-const geist = Geist({
+const geist = localFont({
+  src: "./fonts/Geist.woff2",
   variable: "--font-geist",
-  subsets: ["latin"],
+  weight: "100 900",
+  display: "swap",
 });
 
-const geistMono = Geist_Mono({
+const geistMono = localFont({
+  src: "./fonts/GeistMono.woff2",
   variable: "--font-geist-mono",
-  subsets: ["latin"],
+  weight: "100 900",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
