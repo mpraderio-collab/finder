@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { formatPrice } from "@/lib/products";
 import {
@@ -10,24 +11,76 @@ import {
   shippingStateOf,
 } from "@/lib/order-status";
 
+const SALES_TZ = "America/Argentina/Buenos_Aires";
+
+// Argentina no usa horario de verano: siempre UTC-3.
+const AR_OFFSET = "-03:00";
+
+const STATE_FILTERS: Record<string, { label: string; where: Prisma.OrderWhereInput }> = {
+  paid: { label: "Pagadas", where: { isPaid: true, status: { in: ["paid", "shipped"] } } },
+  // Mismo criterio que "Por cobrar" del dashboard.
+  unpaid: { label: "Sin pagar (fiado)", where: { isPaid: false, status: { in: ["paid", "shipped"] } } },
+  shipped: { label: "Enviadas", where: { status: "shipped" } },
+  not_shipped: { label: "Sin enviar", where: { status: "paid" } },
+  draft: { label: "Borradores", where: { status: "draft" } },
+  cancelled: { label: "Canceladas", where: { status: "cancelled" } },
+};
+
+type StateFilter = string;
+
+function param(value: string | string[] | undefined): string | undefined {
+  return typeof value === "string" && value ? value : undefined;
+}
+
+function validDate(value: string | undefined): string | undefined {
+  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) ? value : undefined;
+}
+
+// Primer y último día del mes (en hora argentina) como "AAAA-MM-DD".
+function monthBounds(offset: number): { from: string; to: string } {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: SALES_TZ, year: "numeric", month: "2-digit" })
+    .formatToParts(new Date());
+  const year = Number(parts.find((p) => p.type === "year")?.value);
+  const month = Number(parts.find((p) => p.type === "month")?.value) - 1 + offset;
+  const first = new Date(Date.UTC(year, month, 1));
+  const last = new Date(Date.UTC(year, month + 1, 0));
+  return { from: first.toISOString().slice(0, 10), to: last.toISOString().slice(0, 10) };
+}
+
 export default async function AdminSalesPage(
   props: PageProps<"/admin/sales">,
 ) {
   const searchParams = await props.searchParams;
-  const filterParam = typeof searchParams?.filter === "string" ? searchParams.filter : undefined;
-  const unpaidFilter = filterParam === "unpaid";
-  const draftFilter = filterParam === "draft";
+  // "filter" es el nombre viejo del parámetro (links del dashboard).
+  const stateParam = param(searchParams?.estado) ?? param(searchParams?.filter);
+  const state: StateFilter | undefined =
+    stateParam && stateParam in STATE_FILTERS ? (stateParam as StateFilter) : undefined;
+  const from = validDate(param(searchParams?.desde));
+  const to = validDate(param(searchParams?.hasta));
+  const filtered = Boolean(state || from || to);
 
   const sales = await db.order.findMany({
     where: {
       channel: "manual",
-      // Mismo criterio que "Por cobrar" del dashboard.
-      ...(unpaidFilter && { isPaid: false, status: { in: ["paid", "shipped"] } }),
-      ...(draftFilter && { status: "draft" }),
+      ...(state && STATE_FILTERS[state].where),
+      ...((from || to) && {
+        createdAt: {
+          ...(from && { gte: new Date(`${from}T00:00:00.000${AR_OFFSET}`) }),
+          ...(to && { lte: new Date(`${to}T23:59:59.999${AR_OFFSET}`) }),
+        },
+      }),
     },
     orderBy: { createdAt: "desc" },
     include: { items: true },
   });
+
+  const thisMonth = monthBounds(0);
+  const lastMonth = monthBounds(-1);
+  const rangeHref = (r: { from: string; to: string }) => {
+    const q = new URLSearchParams({ desde: r.from, hasta: r.to });
+    if (state) q.set("estado", state);
+    return `/admin/sales?${q}`;
+  };
 
   // Resumen de lo que se está viendo (respeta el filtro). Las canceladas no
   // son venta y los borradores todavía no cuentan: van aparte.
@@ -62,14 +115,62 @@ export default async function AdminSalesPage(
         Ventas cargadas a mano (en persona, por WhatsApp, en una feria, etc.),
         aparte de las compras hechas en la página.
       </p>
-      {(unpaidFilter || draftFilter) && (
-        <p className="mt-1 flex items-center gap-2 text-sm text-ink-soft">
-          {draftFilter ? "Mostrando solo borradores." : "Mostrando solo ventas por cobrar."}
-          <Link href="/admin/sales" className="font-semibold text-blue hover:text-navy">
-            Ver todas
+
+      <form method="get" className="mt-5 flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1.5">
+          <span className="text-xs text-ink-soft">Estado</span>
+          <select name="estado" defaultValue={state ?? ""} className="sales-input">
+            <option value="">Todos</option>
+            {(Object.entries(STATE_FILTERS) as [StateFilter, (typeof STATE_FILTERS)[StateFilter]][]).map(
+              ([key, value]) => (
+                <option key={key} value={key}>
+                  {value.label}
+                </option>
+              ),
+            )}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-xs text-ink-soft">Desde</span>
+          <input type="date" name="desde" defaultValue={from ?? ""} className="sales-input" />
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-xs text-ink-soft">Hasta</span>
+          <input type="date" name="hasta" defaultValue={to ?? ""} className="sales-input" />
+        </label>
+        <button
+          type="submit"
+          className="rounded-lg bg-navy px-4 py-2 text-sm font-semibold text-white hover:bg-navy-deep"
+        >
+          Filtrar
+        </button>
+        <div className="flex items-center gap-3 pb-2 text-sm">
+          <Link href={rangeHref(thisMonth)} className="font-semibold text-blue hover:text-navy">
+            Este mes
           </Link>
-        </p>
-      )}
+          <Link href={rangeHref(lastMonth)} className="font-semibold text-blue hover:text-navy">
+            Mes anterior
+          </Link>
+          {filtered && (
+            <Link href="/admin/sales" className="font-semibold text-ink-soft hover:text-ink">
+              Limpiar
+            </Link>
+          )}
+        </div>
+        <style>{`
+          .sales-input {
+            border-radius: 8px;
+            border: 1px solid var(--color-border-input);
+            background: var(--color-bg);
+            padding: 0.5rem 0.75rem;
+            font-size: 0.875rem;
+            outline: none;
+          }
+          .sales-input:focus {
+            border-color: var(--color-amber);
+          }
+        `}</style>
+      </form>
 
       {sales.length > 0 && (
         <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -87,11 +188,9 @@ export default async function AdminSalesPage(
 
       {sales.length === 0 ? (
         <p className="mt-10 text-ink-soft">
-          {unpaidFilter
-            ? "No hay ventas por cobrar ahora mismo."
-            : draftFilter
-              ? "No tenés ventas en borrador."
-              : "Todavía no cargaste ninguna venta manual."}
+          {filtered
+            ? "No hay ventas que coincidan con estos filtros."
+            : "Todavía no cargaste ninguna venta manual."}
         </p>
       ) : (
         <div className="mt-6 overflow-x-auto rounded-xl border border-line bg-bg">
