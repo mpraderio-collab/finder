@@ -78,6 +78,8 @@ export function ManualSaleForm({
   const [discardPending, startDiscardTransition] = useTransition();
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmAsPaid, setConfirmAsPaid] = useState(true);
+  const [withShipping, setWithShipping] = useState(false);
+  const [shippedNow, setShippedNow] = useState(false);
 
   const [items, setItems] = useState<LineItem[]>(initialItems ?? []);
   const [selectedProductId, setSelectedProductId] = useState(products[0]?.id ?? "");
@@ -180,7 +182,7 @@ export function ManualSaleForm({
     }
     setActionError(null);
     startConfirmTransition(async () => {
-      const res = await finalizeManualSale(orderId, confirmAsPaid);
+      const res = await finalizeManualSale(orderId, confirmAsPaid, withShipping && shippedNow);
       if (res.error) {
         setActionError(res.error);
         return;
@@ -462,6 +464,33 @@ export function ManualSaleForm({
           </label>
         )}
 
+        {isDraft && (
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <label className="flex w-fit items-center gap-2 text-sm text-ink">
+              <input
+                type="checkbox"
+                name="withShipping"
+                checked={withShipping}
+                onChange={(e) => setWithShipping(e.target.checked)}
+                className="h-4 w-4"
+              />
+              Con envío
+            </label>
+            {withShipping && (
+              <select
+                name="shipped"
+                value={shippedNow ? "1" : "0"}
+                onChange={(e) => setShippedNow(e.target.value === "1")}
+                aria-label="Estado del envío"
+                className="input w-fit"
+              >
+                <option value="0">Sin enviar</option>
+                <option value="1">Enviada</option>
+              </select>
+            )}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="submit"
@@ -482,11 +511,7 @@ export function ManualSaleForm({
               disabled={items.length === 0 || createConfirmPending}
               className="w-fit rounded-lg bg-ok-ink px-6 py-2.5 font-heading text-sm font-bold text-white disabled:opacity-40"
             >
-              {createConfirmPending
-                ? "Confirmando…"
-                : confirmAsPaid
-                  ? "Confirmar venta (pagada)"
-                  : "Confirmar venta (sin cobrar)"}
+              {createConfirmPending ? "Confirmando…" : "Confirmar venta"}
             </button>
           )}
 
@@ -498,11 +523,7 @@ export function ManualSaleForm({
                 disabled={items.length === 0 || confirmPending || discardPending}
                 className="w-fit rounded-lg bg-ok-ink px-6 py-2.5 font-heading text-sm font-bold text-white disabled:opacity-40"
               >
-                {confirmPending
-                  ? "Confirmando…"
-                  : confirmAsPaid
-                    ? "Confirmar venta (pagada)"
-                    : "Confirmar venta (sin cobrar)"}
+                {confirmPending ? "Confirmando…" : "Confirmar venta"}
               </button>
               <button
                 type="button"

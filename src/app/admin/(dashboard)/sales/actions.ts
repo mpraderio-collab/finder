@@ -128,6 +128,7 @@ export async function createAndFinalizeManualSale(
   }
   const hasRealCustomer = String(formData.get("customerName") ?? "").trim().length > 0;
   const isPaid = formData.get("isPaid") === "on";
+  const shipped = formData.get("withShipping") === "on" && formData.get("shipped") === "1";
 
   const subtotal = data.items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
 
@@ -163,7 +164,7 @@ export async function createAndFinalizeManualSale(
 
       const order = await tx.order.create({
         data: {
-          status: "paid",
+          status: shipped ? "shipped" : "paid",
           isPaid,
           channel: "manual",
           customerId,
@@ -393,6 +394,7 @@ export async function updatePaidManualSale(
 export async function finalizeManualSale(
   orderId: string,
   isPaid: boolean,
+  shipped = false,
 ): Promise<{ error?: string }> {
   await requireAdmin();
 
@@ -433,7 +435,7 @@ export async function finalizeManualSale(
           }
         }
       }
-      await tx.order.update({ where: { id: orderId }, data: { status: "paid", isPaid } });
+      await tx.order.update({ where: { id: orderId }, data: { status: shipped ? "shipped" : "paid", isPaid } });
     });
   } catch (err) {
     if (err instanceof ManualSaleError) return { error: err.message };
