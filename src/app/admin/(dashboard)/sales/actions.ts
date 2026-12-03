@@ -40,6 +40,16 @@ function parseManualSaleForm(formData: FormData) {
   return { success: true as const, data: parsed.data };
 }
 
+// Descuento en $ de la venta (el formulario ya convierte el % a pesos). Nunca
+// puede ser negativo ni mayor al subtotal.
+function parseDiscount(formData: FormData, subtotal: number) {
+  const raw = Number(formData.get("discount") ?? 0);
+  const discount = Number.isFinite(raw) ? Math.round(raw) : 0;
+  if (discount < 0) return { error: "El descuento no puede ser negativo." };
+  if (discount > subtotal) return { error: "El descuento no puede ser mayor al total de la venta." };
+  return { discount };
+}
+
 function revalidateSalesPaths(orderId?: string) {
   revalidatePath("/admin");
   revalidatePath("/admin/orders");
@@ -68,6 +78,9 @@ export async function createManualSale(
   const hasRealCustomer = String(formData.get("customerName") ?? "").trim().length > 0;
 
   const subtotal = data.items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+  const discountResult = parseDiscount(formData, subtotal);
+  if ("error" in discountResult) return { error: discountResult.error };
+  const { discount } = discountResult;
 
   const order = await db.$transaction(async (tx) => {
     const customerId = hasRealCustomer
@@ -91,7 +104,8 @@ export async function createManualSale(
         shippingZip: "",
         note: data.note,
         subtotal,
-        total: subtotal,
+        discount,
+        total: subtotal - discount,
         idempotencyKey: randomUUID(),
         items: {
           create: data.items.map((line) => ({
@@ -131,6 +145,9 @@ export async function createAndFinalizeManualSale(
   const shipped = formData.get("withShipping") === "on" && formData.get("shipped") === "1";
 
   const subtotal = data.items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+  const discountResult = parseDiscount(formData, subtotal);
+  if ("error" in discountResult) return { error: discountResult.error };
+  const { discount } = discountResult;
 
   let orderId: string;
   try {
@@ -177,7 +194,8 @@ export async function createAndFinalizeManualSale(
           shippingZip: "",
           note: data.note,
           subtotal,
-          total: subtotal,
+          discount,
+          total: subtotal - discount,
           idempotencyKey: randomUUID(),
           items: {
             create: data.items.map((line) => ({
@@ -222,6 +240,9 @@ export async function updateManualSale(
   const hasRealCustomer = String(formData.get("customerName") ?? "").trim().length > 0;
 
   const subtotal = data.items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+  const discountResult = parseDiscount(formData, subtotal);
+  if ("error" in discountResult) return { error: discountResult.error };
+  const { discount } = discountResult;
 
   await db.$transaction(async (tx) => {
     const customerId = hasRealCustomer
@@ -239,7 +260,8 @@ export async function updateManualSale(
         customerPhone: data.customerPhone ?? "",
         note: data.note,
         subtotal,
-        total: subtotal,
+        discount,
+        total: subtotal - discount,
       },
     });
     await tx.orderItem.deleteMany({ where: { orderId } });
@@ -287,6 +309,9 @@ export async function updatePaidManualSale(
   const hasRealCustomer = String(formData.get("customerName") ?? "").trim().length > 0;
 
   const subtotal = data.items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+  const discountResult = parseDiscount(formData, subtotal);
+  if ("error" in discountResult) return { error: discountResult.error };
+  const { discount } = discountResult;
 
   function lineKey(productId: string, variantName?: string | null) {
     return `${productId}|${variantName ?? ""}`;
@@ -359,7 +384,8 @@ export async function updatePaidManualSale(
           customerPhone: data.customerPhone ?? "",
           note: data.note,
           subtotal,
-          total: subtotal,
+          discount,
+          total: subtotal - discount,
           // Cobro y envío, tal como se eligieron en el formulario de edición.
           isPaid: formData.get("salePaid") !== "0",
           status: formData.get("shipped") === "1" ? "shipped" : "paid",

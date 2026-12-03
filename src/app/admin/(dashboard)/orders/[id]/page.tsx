@@ -183,6 +183,12 @@ export default async function OrderDetailPage(
                 <span>Subtotal</span>
                 <span>{formatPrice(order.subtotal)}</span>
               </div>
+              {order.discount > 0 && (
+                <div className="flex justify-between text-ink-soft">
+                  <span>Descuento</span>
+                  <span>− {formatPrice(order.discount)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-ink-soft">
                 <span>Envío</span>
                 <span className={order.shippingCost === 0 ? "font-semibold text-amber-ink" : undefined}>

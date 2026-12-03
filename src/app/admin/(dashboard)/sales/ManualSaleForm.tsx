@@ -43,6 +43,7 @@ export function ManualSaleForm({
   initialCustomerName,
   initialCustomerPhone,
   initialNote,
+  initialDiscount,
   initialIsPaid,
   initialShipped,
 }: {
@@ -58,6 +59,8 @@ export function ManualSaleForm({
   initialCustomerName?: string;
   initialCustomerPhone?: string;
   initialNote?: string;
+  // Descuento en $ ya guardado (solo al editar).
+  initialDiscount?: number;
   // Solo al editar una venta ya confirmada: cobro y envío actuales.
   initialIsPaid?: boolean;
   initialShipped?: boolean;
@@ -78,6 +81,8 @@ export function ManualSaleForm({
   const [discardPending, startDiscardTransition] = useTransition();
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmAsPaid, setConfirmAsPaid] = useState(true);
+  const [discountMode, setDiscountMode] = useState<"amount" | "percent">("amount");
+  const [discountValue, setDiscountValue] = useState(initialDiscount ?? 0);
   const [withShipping, setWithShipping] = useState(false);
   const [shippedNow, setShippedNow] = useState(false);
 
@@ -131,7 +136,15 @@ export function ManualSaleForm({
     return selectedProduct.stock;
   }, [selectedProduct, selectedVariant]);
 
-  const total = items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+  const subtotal = items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
+  // El descuento se carga en $ o en %; el otro campo se calcula solo. Si lo
+  // último que tocaste fue el %, sigue al subtotal cuando cambian los ítems.
+  const discount = Math.min(
+    subtotal,
+    Math.max(0, discountMode === "percent" ? Math.round((subtotal * discountValue) / 100) : discountValue),
+  );
+  const discountPercent = subtotal > 0 ? Math.round((discount / subtotal) * 10000) / 100 : 0;
+  const total = subtotal - discount;
 
   function addItem() {
     setAddError(null);
@@ -344,6 +357,12 @@ export function ManualSaleForm({
             </tbody>
           </table>
           <div className="border-t border-line px-4 py-3 text-right text-sm font-semibold text-ink">
+            {discount > 0 ? (
+              <>
+                <span className="mr-4 font-normal text-ink-soft">Subtotal: {formatPrice(subtotal)}</span>
+                <span className="mr-4 font-normal text-ink-soft">Descuento: − {formatPrice(discount)}</span>
+              </>
+            ) : null}
             Total: {formatPrice(total)}
           </div>
         </div>
@@ -354,6 +373,7 @@ export function ManualSaleForm({
         className="flex flex-col gap-4 rounded-xl border border-line bg-bg p-5"
       >
         <input type="hidden" name="items" value={JSON.stringify(items)} />
+        <input type="hidden" name="discount" value={discount} />
 
         <div className="flex flex-wrap gap-4">
           <label className="flex flex-1 min-w-[200px] flex-col gap-1.5">
@@ -386,6 +406,40 @@ export function ManualSaleForm({
               onChange={(e) => setCustomerPhone(e.target.value)}
               placeholder="Ej: 11 5555-5555"
               className="input"
+            />
+          </label>
+        </div>
+
+        <div className="flex flex-wrap gap-4">
+          <label className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium text-ink">Descuento en $</span>
+            <input
+              type="number"
+              min={0}
+              step={1}
+              value={discount === 0 && discountMode === "percent" ? "" : discount}
+              onChange={(e) => {
+                setDiscountMode("amount");
+                setDiscountValue(Number(e.target.value));
+              }}
+              placeholder="0"
+              className="input w-36"
+            />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium text-ink">Descuento en %</span>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              step="any"
+              value={discountMode === "percent" ? discountValue : discount === 0 ? "" : discountPercent}
+              onChange={(e) => {
+                setDiscountMode("percent");
+                setDiscountValue(Number(e.target.value));
+              }}
+              placeholder="0"
+              className="input w-28"
             />
           </label>
         </div>
@@ -559,6 +613,7 @@ export function ManualSaleForm({
         customerPhone={customerPhone}
         items={items}
         total={total}
+        discount={discount}
         note={note}
         reference={orderId ? orderId.slice(-6).toUpperCase() : undefined}
       />

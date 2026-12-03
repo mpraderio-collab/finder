@@ -15,6 +15,7 @@ export function InvoicePreview({
   customerPhone,
   items,
   total,
+  discount = 0,
   note,
   reference,
 }: {
@@ -22,6 +23,8 @@ export function InvoicePreview({
   customerPhone: string;
   items: InvoiceItem[];
   total: number;
+  // Descuento en $ ya restado de `total`.
+  discount?: number;
   note: string;
   // Nº de venta a mostrar (últimos caracteres del id) si ya se guardó.
   reference?: string;
@@ -47,6 +50,7 @@ export function InvoicePreview({
       item.unitPrice * item.quantity,
     ]),
     [],
+    ...(discount > 0 ? [["Descuento", "", "", -discount]] : []),
     ["Total", "", "", total],
     ...(note ? [[], [`Nota: ${note}`]] : []),
   ];
@@ -122,6 +126,13 @@ export function InvoicePreview({
               ))}
             </tbody>
           </table>
+        )}
+
+        {discount > 0 && (
+          <div className="mt-3 flex items-center justify-between border-t border-line-soft pt-3 text-sm text-ink-soft">
+            <span>Descuento</span>
+            <span>− {formatPrice(discount)}</span>
+          </div>
         )}
 
         <div className="mt-3 flex items-center justify-between border-t border-line-soft pt-3">
