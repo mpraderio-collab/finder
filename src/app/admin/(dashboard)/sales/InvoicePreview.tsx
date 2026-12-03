@@ -35,6 +35,11 @@ export function InvoicePreview({
     year: "numeric",
   });
 
+  // Porcentaje que representa el descuento sobre el subtotal (sin decimales de más).
+  const subtotal = total + discount;
+  const discountPercent = subtotal > 0 ? Math.round((discount / subtotal) * 10000) / 100 : 0;
+  const discountLabel = `Descuento (${discountPercent.toLocaleString("es-AR")}%)`;
+
   const csvRows: (string | number)[][] = [
     ["Finder — Iluminación moderna para tu casa"],
     [reference ? `Venta #${reference}` : "Venta (borrador)"],
@@ -50,7 +55,7 @@ export function InvoicePreview({
       item.unitPrice * item.quantity,
     ]),
     [],
-    ...(discount > 0 ? [["Descuento", "", "", -discount]] : []),
+    ...(discount > 0 ? [[discountLabel, "", "", -discount]] : []),
     ["Total", "", "", total],
     ...(note ? [[], [`Nota: ${note}`]] : []),
   ];
@@ -130,7 +135,7 @@ export function InvoicePreview({
 
         {discount > 0 && (
           <div className="mt-3 flex items-center justify-between border-t border-line-soft pt-3 text-sm text-ink-soft">
-            <span>Descuento</span>
+            <span>{discountLabel}</span>
             <span>− {formatPrice(discount)}</span>
           </div>
         )}
