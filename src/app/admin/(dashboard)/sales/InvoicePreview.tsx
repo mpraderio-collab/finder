@@ -16,6 +16,7 @@ export function InvoicePreview({
   items,
   total,
   discount = 0,
+  shippingCost = 0,
   note,
   reference,
 }: {
@@ -25,6 +26,8 @@ export function InvoicePreview({
   total: number;
   // Descuento en $ ya restado de `total`.
   discount?: number;
+  // Costo de envío en $ ya sumado a `total`.
+  shippingCost?: number;
   note: string;
   // Nº de venta a mostrar (últimos caracteres del id) si ya se guardó.
   reference?: string;
@@ -36,7 +39,7 @@ export function InvoicePreview({
   });
 
   // Porcentaje que representa el descuento sobre el subtotal (sin decimales de más).
-  const subtotal = total + discount;
+  const subtotal = total + discount - shippingCost;
   const discountPercent = subtotal > 0 ? Math.round((discount / subtotal) * 10000) / 100 : 0;
   const discountLabel = `Descuento (${discountPercent.toLocaleString("es-AR")}%)`;
 
@@ -56,6 +59,7 @@ export function InvoicePreview({
     ]),
     [],
     ...(discount > 0 ? [[discountLabel, "", "", -discount]] : []),
+    ...(shippingCost > 0 ? [["Envío", "", "", shippingCost]] : []),
     ["Total", "", "", total],
     ...(note ? [[], [`Nota: ${note}`]] : []),
   ];
@@ -137,6 +141,13 @@ export function InvoicePreview({
           <div className="mt-3 flex items-center justify-between border-t border-line-soft pt-3 text-sm text-ink-soft">
             <span>{discountLabel}</span>
             <span>− {formatPrice(discount)}</span>
+          </div>
+        )}
+
+        {shippingCost > 0 && (
+          <div className="mt-3 flex items-center justify-between border-t border-line-soft pt-3 text-sm text-ink-soft">
+            <span>Envío</span>
+            <span>{formatPrice(shippingCost)}</span>
           </div>
         )}
 

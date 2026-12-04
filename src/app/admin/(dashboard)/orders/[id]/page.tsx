@@ -189,12 +189,14 @@ export default async function OrderDetailPage(
                   <span>− {formatPrice(order.discount)}</span>
                 </div>
               )}
+              {(order.channel !== "manual" || order.shippingCost > 0) && (
               <div className="flex justify-between text-ink-soft">
                 <span>Envío</span>
                 <span className={order.shippingCost === 0 ? "font-semibold text-amber-ink" : undefined}>
                   {order.shippingCost === 0 ? "Gratis" : formatPrice(order.shippingCost)}
                 </span>
               </div>
+              )}
               <div className="flex justify-between pt-1">
                 <span className="font-semibold text-ink">Total cobrado</span>
                 <span className="font-heading text-2xl font-extrabold text-navy">

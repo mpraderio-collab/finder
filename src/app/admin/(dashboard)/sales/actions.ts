@@ -50,6 +50,14 @@ function parseDiscount(formData: FormData, subtotal: number) {
   return { discount };
 }
 
+// Costo de envío que se le cobra al cliente (opcional: vacío = sin envío).
+function parseShippingCost(formData: FormData) {
+  const raw = Number(formData.get("shippingCost") || 0);
+  const shippingCost = Number.isFinite(raw) ? Math.round(raw) : 0;
+  if (shippingCost < 0) return { error: "El costo de envío no puede ser negativo." };
+  return { shippingCost };
+}
+
 function revalidateSalesPaths(orderId?: string) {
   revalidatePath("/admin");
   revalidatePath("/admin/orders");
@@ -81,6 +89,9 @@ export async function createManualSale(
   const discountResult = parseDiscount(formData, subtotal);
   if ("error" in discountResult) return { error: discountResult.error };
   const { discount } = discountResult;
+  const shippingResult = parseShippingCost(formData);
+  if ("error" in shippingResult) return { error: shippingResult.error };
+  const { shippingCost } = shippingResult;
 
   const order = await db.$transaction(async (tx) => {
     const customerId = hasRealCustomer
@@ -105,7 +116,8 @@ export async function createManualSale(
         note: data.note,
         subtotal,
         discount,
-        total: subtotal - discount,
+        shippingCost,
+        total: subtotal - discount + shippingCost,
         idempotencyKey: randomUUID(),
         items: {
           create: data.items.map((line) => ({
@@ -148,6 +160,9 @@ export async function createAndFinalizeManualSale(
   const discountResult = parseDiscount(formData, subtotal);
   if ("error" in discountResult) return { error: discountResult.error };
   const { discount } = discountResult;
+  const shippingResult = parseShippingCost(formData);
+  if ("error" in shippingResult) return { error: shippingResult.error };
+  const { shippingCost } = shippingResult;
 
   let orderId: string;
   try {
@@ -195,7 +210,8 @@ export async function createAndFinalizeManualSale(
           note: data.note,
           subtotal,
           discount,
-          total: subtotal - discount,
+          shippingCost,
+          total: subtotal - discount + shippingCost,
           idempotencyKey: randomUUID(),
           items: {
             create: data.items.map((line) => ({
@@ -243,6 +259,9 @@ export async function updateManualSale(
   const discountResult = parseDiscount(formData, subtotal);
   if ("error" in discountResult) return { error: discountResult.error };
   const { discount } = discountResult;
+  const shippingResult = parseShippingCost(formData);
+  if ("error" in shippingResult) return { error: shippingResult.error };
+  const { shippingCost } = shippingResult;
 
   await db.$transaction(async (tx) => {
     const customerId = hasRealCustomer
@@ -261,7 +280,8 @@ export async function updateManualSale(
         note: data.note,
         subtotal,
         discount,
-        total: subtotal - discount,
+        shippingCost,
+        total: subtotal - discount + shippingCost,
       },
     });
     await tx.orderItem.deleteMany({ where: { orderId } });
@@ -312,6 +332,9 @@ export async function updatePaidManualSale(
   const discountResult = parseDiscount(formData, subtotal);
   if ("error" in discountResult) return { error: discountResult.error };
   const { discount } = discountResult;
+  const shippingResult = parseShippingCost(formData);
+  if ("error" in shippingResult) return { error: shippingResult.error };
+  const { shippingCost } = shippingResult;
 
   function lineKey(productId: string, variantName?: string | null) {
     return `${productId}|${variantName ?? ""}`;
@@ -385,7 +408,8 @@ export async function updatePaidManualSale(
           note: data.note,
           subtotal,
           discount,
-          total: subtotal - discount,
+          shippingCost,
+          total: subtotal - discount + shippingCost,
           // Cobro y envío, tal como se eligieron en el formulario de edición.
           isPaid: formData.get("salePaid") !== "0",
           status: formData.get("shipped") === "1" ? "shipped" : "paid",

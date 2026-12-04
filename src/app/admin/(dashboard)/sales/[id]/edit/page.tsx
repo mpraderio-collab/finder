@@ -70,6 +70,7 @@ export default async function EditManualSalePage(
           initialCustomerName={order.customerName === "Venta manual" ? "" : order.customerName}
           initialCustomerPhone={order.customerPhone}
           initialDiscount={order.discount}
+          initialShippingCost={order.shippingCost}
           initialNote={order.note ?? ""}
           initialIsPaid={order.isPaid}
           initialShipped={order.status === "shipped"}
