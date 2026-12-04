@@ -57,6 +57,7 @@ type InitialValues = {
   transportMode?: string;
   shippingCostUsd?: number;
   nationalTaxesPesos?: number;
+  depositFreightPesos?: number;
   items: ItemLine[];
 };
 
@@ -109,6 +110,15 @@ export function PurchaseForm({
   // Servicio anual del container: dato del lote (igual en todas las líneas).
   const [containerCostUsd, setContainerCostUsd] = useState<number | "">(
     initial?.items[0]?.containerCostUsd ?? "",
+  );
+  // Envío al puerto (USD), por barco: dato del lote que se reparte entre las líneas como el
+  // container. Se guarda en el mismo campo que el envío por avión (Purchase.shippingCostUsd).
+  const [portShippingUsd, setPortShippingUsd] = useState<number | "">(
+    initial?.transportMode === "air" ? "" : (initial?.shippingCostUsd ?? ""),
+  );
+  // Flete (pesos) de buscar la mercadería al depósito, por barco: se reparte entre las líneas.
+  const [depositFreightPesos, setDepositFreightPesos] = useState<number | "">(
+    initial?.depositFreightPesos ?? "",
   );
   const [costPerCubicMeterUsd] = useState<number | "">(
     initial?.items[0]?.costPerCubicMeterUsd ?? "",
@@ -228,6 +238,10 @@ export function PurchaseForm({
   // Servicio del container: cada línea se lleva el % de la compra que representa
   // (su costo total operación sobre el total) y de ahí sale su parte del costo.
   const containerUsd = containerCostUsd === "" ? 0 : containerCostUsd;
+  const freightPesos = depositFreightPesos === "" ? 0 : depositFreightPesos;
+  // Envío al puerto + flete al depósito (en USD): ambos se reparten igual entre las líneas.
+  const portUsd =
+    (portShippingUsd === "" ? 0 : portShippingUsd) + (exchangeRate > 0 ? freightPesos / exchangeRate : 0);
   const lotBaseValue = items.reduce((sum, item) => sum + purchaseLineBase(item), 0);
   const airBaseValue = items.reduce((sum, item) => sum + airLineBase(item), 0);
   const shippingUsd = shippingCostUsd === "" ? 0 : shippingCostUsd;
@@ -245,8 +259,9 @@ export function PurchaseForm({
     const containerPerUnit =
       item.quantity > 0 ? (containerUsd * lineShareOf(item)) / item.quantity : 0;
     const feeFactor = 1 + (cardFeePercent === "" ? 0 : cardFeePercent) / 100;
-    return hasCost || containerPerUnit > 0
-      ? (item.netPriceUsd ?? 0) * feeFactor + (item.vatUsd ?? 0) + containerPerUnit
+    const portPerUnit = item.quantity > 0 ? (portUsd * lineShareOf(item)) / item.quantity : 0;
+    return hasCost || containerPerUnit > 0 || portPerUnit > 0
+      ? (item.netPriceUsd ?? 0) * feeFactor + (item.vatUsd ?? 0) + containerPerUnit + portPerUnit
       : undefined;
   }
   // Costo total operación de una línea: cantidad × costo total.
@@ -289,6 +304,8 @@ export function PurchaseForm({
         cardFeePercent: cardFeePercent === "" ? undefined : cardFeePercent,
         totalLotQuantity: addedLotQuantity + (quantity || 0),
         containerShare: draftShare,
+        portShippingUsd: portShippingUsd === "" ? undefined : portShippingUsd,
+        depositFreightPesos: depositFreightPesos === "" ? undefined : depositFreightPesos,
         netPriceUsd: netPriceUsd === "" ? undefined : netPriceUsd,
         vatUsd: vatUsd === "" ? undefined : vatUsd,
         boxWidthM: boxWidthM === "" ? undefined : boxWidthM,
@@ -308,6 +325,8 @@ export function PurchaseForm({
       exchangeRate,
       taxesPesos,
       containerCostUsd,
+      portShippingUsd,
+      depositFreightPesos,
       draftShare,
       netPriceUsd,
       vatUsd,
@@ -454,6 +473,8 @@ export function PurchaseForm({
       cardFeePercent: cardFeePercent === "" ? undefined : cardFeePercent,
       totalLotQuantity: addedLotQuantity,
       containerShare: lineShareOf(item),
+      portShippingUsd: portShippingUsd === "" ? undefined : portShippingUsd,
+      depositFreightPesos: depositFreightPesos === "" ? undefined : depositFreightPesos,
       netPriceUsd: item.netPriceUsd,
       vatUsd: item.vatUsd,
       boxWidthM: item.boxWidthM,
@@ -486,7 +507,7 @@ export function PurchaseForm({
       return 0;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- costsFor lee exchangeRate/taxesPesos/cardFeePercent/costPerCubicMeterUsd/addedLotQuantity, ya listados abajo
-  }, [items, sortKey, sortDir, air, shippingCostUsd, nationalTaxesPesos, exchangeRate, taxesPesos, containerCostUsd, cardFeePercent, costPerCubicMeterUsd, addedLotQuantity]);
+  }, [items, sortKey, sortDir, air, shippingCostUsd, nationalTaxesPesos, exchangeRate, taxesPesos, containerCostUsd, portShippingUsd, depositFreightPesos, cardFeePercent, costPerCubicMeterUsd, addedLotQuantity]);
 
   function sortIndicator(key: SortKey) {
     if (sortKey !== key) return null;
@@ -525,7 +546,7 @@ export function PurchaseForm({
     );
     return { ...base, totalNetUsd: base.totalGoodsUsd + base.totalShippingUsd };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- costsFor lee exchangeRate/taxesPesos/cardFeePercent/costPerCubicMeterUsd/addedLotQuantity, ya listados abajo
-  }, [items, air, shippingCostUsd, nationalTaxesPesos, exchangeRate, taxesPesos, containerCostUsd, cardFeePercent, costPerCubicMeterUsd, addedLotQuantity]);
+  }, [items, air, shippingCostUsd, nationalTaxesPesos, exchangeRate, taxesPesos, containerCostUsd, portShippingUsd, depositFreightPesos, cardFeePercent, costPerCubicMeterUsd, addedLotQuantity]);
 
   useEffect(() => {
     if (state.purchaseId && !purchaseId) router.push("/admin/purchases");
@@ -661,6 +682,43 @@ export function PurchaseForm({
             </label>
 
             <label className="flex flex-col gap-1.5">
+              <span className="text-xs text-ink-soft">Envío al puerto (USD)</span>
+              <input
+                type="number"
+                step="0.01"
+                min={0}
+                value={portShippingUsd}
+                onChange={(e) =>
+                  setPortShippingUsd(e.target.value === "" ? "" : Number(e.target.value))
+                }
+                className="input"
+              />
+              <span className="text-[11px] text-ink-faint">
+                Se reparte entre las líneas según el % de la compra que representa cada una y se suma
+                al costo de sus unidades. En pesos:{" "}
+                <strong className="text-ink">{formatPrice(Math.round((portShippingUsd === "" ? 0 : portShippingUsd) * (exchangeRate || 0)))}</strong>.
+              </span>
+            </label>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="text-xs text-ink-soft">Flete al depósito (pesos)</span>
+              <input
+                type="number"
+                step="0.01"
+                min={0}
+                value={depositFreightPesos}
+                onChange={(e) =>
+                  setDepositFreightPesos(e.target.value === "" ? "" : Number(e.target.value))
+                }
+                className="input"
+              />
+              <span className="text-[11px] text-ink-faint">
+                Buscar la mercadería al depósito. Se reparte entre las líneas como el envío al puerto
+                y se suma al costo de sus unidades.
+              </span>
+            </label>
+
+            <label className="flex flex-col gap-1.5">
               <span className="text-xs text-ink-soft">Impuesto pago con tarjeta (%)</span>
               <input
                 type="number"
@@ -703,7 +761,7 @@ export function PurchaseForm({
             </p>
           ) : items.some((item) => item.netPriceUsd !== undefined || item.vatUsd !== undefined) ? (
             <p className="mt-4 text-sm text-ink-soft">
-              Total de la operación (costo neto + tarjeta + IVA + container):{" "}
+              Total de la operación (costo neto + tarjeta + IVA + container + envío al puerto + flete):{" "}
               <strong className="text-ink">{usd(totals.operationTotalUsd)}</strong>
               {" · "}
               Mercadería (precio unitario × cantidad): <strong className="text-ink">{usd(airGoodsUsd)}</strong>
@@ -718,6 +776,8 @@ export function PurchaseForm({
               IVA: <strong className="text-ink">{usd(totals.vatUsd)}</strong>
               {" · "}
               Container: <strong className="text-ink">{usd(lotBaseValue > 0 ? containerUsd : 0)}</strong>
+              {" · "}
+              Envío al puerto + flete: <strong className="text-ink">{usd(lotBaseValue > 0 ? portUsd : 0)}</strong>
             </p>
           ) : (
             <p className="mt-4 text-sm text-ink-soft">
@@ -945,6 +1005,7 @@ export function PurchaseForm({
                 <th className="px-4 py-2 text-right font-medium">IVA (USD)</th>
                 <th className="px-4 py-2 text-right font-medium">% de la compra</th>
                 <th className="px-4 py-2 text-right font-medium">Container (USD)</th>
+                <th className="px-4 py-2 text-right font-medium">Envío y flete (USD)</th>
                 <th className="px-4 py-2 text-right font-medium">Costo total (USD)</th>
                 <th className="px-4 py-2 text-right font-medium">Costo total operación (USD)</th>
                 <th className="px-4 py-2 font-medium">Link</th>
@@ -1072,6 +1133,9 @@ export function PurchaseForm({
                   <td className="px-4 py-2 text-right text-ink-soft">
                     {containerUsd > 0 ? usd(containerUsd * lineShareOf(item)) : "—"}
                   </td>
+                  <td className="px-4 py-2 text-right text-ink-soft">
+                    {portUsd > 0 ? usd(portUsd * lineShareOf(item)) : "—"}
+                  </td>
                   <td className="px-4 py-2 text-right font-medium text-ink">
                     {lineUnitTotalUsd(item) === undefined ? "—" : usd(lineUnitTotalUsd(item))}
                   </td>
@@ -1189,6 +1253,7 @@ export function PurchaseForm({
                 <td className="px-4 py-2" />
                 <td className="px-4 py-2 text-right text-ink-soft">{lotBaseValue > 0 ? "100%" : ""}</td>
                 <td className="px-4 py-2 text-right text-ink-soft">{containerUsd > 0 ? usd(containerUsd) : ""}</td>
+                <td className="px-4 py-2 text-right text-ink-soft">{portUsd > 0 ? usd(portUsd) : ""}</td>
                 <td className="px-4 py-2" />
                 <td className="px-4 py-2 text-right text-ink">{usd(totals.operationTotalUsd)}</td>
                 <td className="px-4 py-2" />
@@ -1205,7 +1270,7 @@ export function PurchaseForm({
             <span className="text-sm text-ink-soft">
               {air
                 ? "Total de la compra (mercadería + envío + tarjeta + impuestos nacionales)"
-                : "Total de la operación (suma del costo total operación, con el container)"}
+                : "Total de la operación (suma del costo total operación, con el container, el envío al puerto y el flete)"}
             </span>
             <strong className="text-base text-ink">{usd(totals.operationTotalUsd)}</strong>
           </div>
@@ -1217,7 +1282,8 @@ export function PurchaseForm({
         className="flex flex-col gap-4 rounded-xl border border-line bg-bg p-5"
       >
         <input type="hidden" name="transportMode" value={air ? "air" : "sea"} />
-        <input type="hidden" name="shippingCostUsd" value={air ? shippingCostUsd : ""} />
+        <input type="hidden" name="shippingCostUsd" value={air ? shippingCostUsd : portShippingUsd} />
+        <input type="hidden" name="depositFreightPesos" value={air ? "" : depositFreightPesos} />
         <input type="hidden" name="nationalTaxesPesos" value={air ? nationalTaxesPesos : ""} />
         <input
           type="hidden"

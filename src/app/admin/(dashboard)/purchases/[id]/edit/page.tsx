@@ -64,6 +64,7 @@ export default async function EditPurchasePage(
             transportMode: purchase.transportMode,
             shippingCostUsd: purchase.shippingCostUsd ?? undefined,
             nationalTaxesPesos: purchase.nationalTaxesPesos ?? undefined,
+            depositFreightPesos: purchase.depositFreightPesos ?? undefined,
             items: purchase.items.map((item) => ({
               productId: item.productId ?? undefined,
               productName: item.productName,

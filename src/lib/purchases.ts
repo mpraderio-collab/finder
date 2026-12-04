@@ -27,6 +27,12 @@ export function calcPurchaseCosts(input: {
   // del costo y lo reparte entre sus unidades.
   containerCostUsd?: number;
   containerShare?: number;
+  // Envío al puerto (USD) del lote entero: se reparte igual que el container (la
+  // línea se lleva el % de la compra que representa) y se suma al costo de sus unidades.
+  portShippingUsd?: number;
+  // Flete al depósito (pesos) del lote entero: se pasa a USD con la cotización, se reparte
+  // igual que el container y se suma al costo de las unidades de la línea.
+  depositFreightPesos?: number;
   // Costo neto e IVA por unidad (USD). Si la línea los trae, el costo unitario en pesos
   // se calcula con ellos: (costo neto con el recargo de tarjeta + IVA + container por unidad) × cotización.
   netPriceUsd?: number;
@@ -47,6 +53,8 @@ export function calcPurchaseCosts(input: {
     taxesPesos,
     containerCostUsd,
     containerShare,
+    portShippingUsd,
+    depositFreightPesos,
     netPriceUsd,
     vatUsd,
     cardFeePercent,
@@ -79,7 +87,10 @@ export function calcPurchaseCosts(input: {
       ? containerCostUsd * containerShare
       : 0;
   const unitContainerUsd = quantity > 0 ? containerLineUsd / quantity : 0;
-  const totalUsd = netUsd + (unitTaxesUsd ?? 0) * quantity + containerLineUsd;
+  const freightUsd = exchangeRate > 0 ? (depositFreightPesos ?? 0) / exchangeRate : 0;
+  const portLineUsd = ((portShippingUsd ?? 0) + freightUsd) * (containerShare ?? 0);
+  const unitPortUsd = quantity > 0 ? portLineUsd / quantity : 0;
+  const totalUsd = netUsd + (unitTaxesUsd ?? 0) * quantity + containerLineUsd + portLineUsd;
   const unitCostUsd = quantity > 0 ? totalUsd / quantity : 0;
 
   const hasBoxDims = boxWidthM !== undefined && boxLengthM !== undefined && boxHeightM !== undefined;
@@ -118,11 +129,12 @@ export function calcPurchaseCosts(input: {
       taxesUsd,
       containerLineUsd,
       unitContainerUsd,
+      portLineUsd,
       netUsd: goodsUsd,
-      totalUsd: goodsUsd + containerLineUsd,
-      unitCostUsd: unitGoodsUsd + unitContainerUsd,
-      unitCostUsdFinal: unitGoodsUsd + unitContainerUsd,
-      unitCostPesos: Math.round((unitGoodsUsd + unitContainerUsd) * exchangeRate),
+      totalUsd: goodsUsd + containerLineUsd + portLineUsd,
+      unitCostUsd: unitGoodsUsd + unitContainerUsd + unitPortUsd,
+      unitCostUsdFinal: unitGoodsUsd + unitContainerUsd + unitPortUsd,
+      unitCostPesos: Math.round((unitGoodsUsd + unitContainerUsd + unitPortUsd) * exchangeRate),
       boxVolumeM3,
       boxFillRatio,
       boxShippingCostUsd,
@@ -136,6 +148,7 @@ export function calcPurchaseCosts(input: {
     taxesUsd,
     containerLineUsd,
     unitContainerUsd,
+    portLineUsd,
     netUsd,
     totalUsd,
     unitCostUsd,

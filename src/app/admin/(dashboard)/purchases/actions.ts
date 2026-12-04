@@ -33,6 +33,7 @@ function parsePurchaseForm(formData: FormData) {
     transportMode: formData.get("transportMode") || "sea",
     shippingCostUsd: formData.get("shippingCostUsd"),
     nationalTaxesPesos: formData.get("nationalTaxesPesos"),
+    depositFreightPesos: formData.get("depositFreightPesos"),
     items: itemsRaw,
   });
   if (!parsed.success) {
@@ -54,6 +55,8 @@ function revalidatePurchasePaths(productIds: (string | null | undefined)[] = [])
 function buildItemsData(
   items: ReturnType<typeof purchaseSchema.parse>["items"],
   air?: { shippingCostUsd?: number; nationalTaxesPesos?: number },
+  // Por barco: envío al puerto (USD) del lote, repartido entre las líneas.
+  sea?: { portShippingUsd?: number; depositFreightPesos?: number },
 ) {
   // Cotización, impuestos, costo por m³ y recargo por tarjeta son datos del
   // lote completo (se cargan una sola vez en el form) — los impuestos se
@@ -91,6 +94,8 @@ function buildItemsData(
           ...line,
           totalLotQuantity,
           containerShare: lotBase > 0 ? purchaseLineBase(line) / lotBase : 0,
+          portShippingUsd: sea?.portShippingUsd,
+          depositFreightPesos: sea?.depositFreightPesos,
         });
     return {
       productId: line.productId || null,
@@ -132,11 +137,19 @@ function airArgs(data: PurchaseData) {
     : undefined;
 }
 
+function seaArgs(data: PurchaseData) {
+  return data.transportMode === "air"
+    ? undefined
+    : { portShippingUsd: data.shippingCostUsd, depositFreightPesos: data.depositFreightPesos };
+}
+
 function airFields(data: PurchaseData) {
   const air = data.transportMode === "air";
   return {
     transportMode: data.transportMode,
-    shippingCostUsd: air ? (data.shippingCostUsd ?? null) : null,
+    // Por barco guarda el envío al puerto; por avión, el envío de la compra.
+    shippingCostUsd: data.shippingCostUsd ?? null,
+    depositFreightPesos: air ? null : (data.depositFreightPesos ?? null),
     nationalTaxesPesos: air ? (data.nationalTaxesPesos ?? null) : null,
   };
 }
@@ -165,7 +178,7 @@ export async function createPurchase(
         purchaseDate: data.purchaseDate,
         status: "draft",
         ...airFields(data),
-        items: { create: buildItemsData(data.items, airArgs(data)) },
+        items: { create: buildItemsData(data.items, airArgs(data), seaArgs(data)) },
       },
     });
   });
@@ -205,7 +218,7 @@ export async function updatePurchase(
     });
     await tx.purchaseItem.deleteMany({ where: { purchaseId } });
     await tx.purchaseItem.createMany({
-      data: buildItemsData(data.items, airArgs(data)).map((item) => ({ ...item, purchaseId })),
+      data: buildItemsData(data.items, airArgs(data), seaArgs(data)).map((item) => ({ ...item, purchaseId })),
     });
   });
 

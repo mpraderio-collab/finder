@@ -129,6 +129,9 @@ model Purchase {
   transportMode      String @default("sea")
   shippingCostUsd    Float?
   nationalTaxesPesos Float?
+  // Por barco: flete (pesos) de ir a buscar la mercadería al puerto/depósito — del lote
+  // entero, se reparte entre las líneas y se suma al costo de los productos.
+  depositFreightPesos Float?
 
   createdAt DateTime @default(now())
 
