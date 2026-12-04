@@ -706,6 +706,8 @@ export function PurchaseForm({
               Total de la operación (costo neto + tarjeta + IVA + container):{" "}
               <strong className="text-ink">{usd(totals.operationTotalUsd)}</strong>
               {" · "}
+              Mercadería (precio unitario × cantidad): <strong className="text-ink">{usd(airGoodsUsd)}</strong>
+              {" · "}
               Costo neto: <strong className="text-ink">{usd(totals.netCostUsd)}</strong>
               {" · "}
               Tarjeta:{" "}
