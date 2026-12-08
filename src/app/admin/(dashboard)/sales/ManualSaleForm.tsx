@@ -46,6 +46,7 @@ export function ManualSaleForm({
   initialDiscount,
   initialShippingCost,
   initialIsPaid,
+  initialPaidDate,
   initialShipped,
 }: {
   products: ProductOption[];
@@ -66,6 +67,8 @@ export function ManualSaleForm({
   initialShippingCost?: number;
   // Solo al editar una venta ya confirmada: cobro y envío actuales.
   initialIsPaid?: boolean;
+  // "AAAA-MM-DD", vacío si no está pagada.
+  initialPaidDate?: string;
   initialShipped?: boolean;
 }) {
   const router = useRouter();
@@ -84,6 +87,7 @@ export function ManualSaleForm({
   const [discardPending, startDiscardTransition] = useTransition();
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmAsPaid, setConfirmAsPaid] = useState(true);
+  const [salePaid, setSalePaid] = useState(initialIsPaid !== false);
   const [discountMode, setDiscountMode] = useState<"amount" | "percent">("amount");
   const [discountValue, setDiscountValue] = useState(initialDiscount ?? 0);
   const [shippingCostValue, setShippingCostValue] = useState(initialShippingCost ?? 0);
@@ -503,13 +507,23 @@ export function ManualSaleForm({
               <span className="text-sm font-medium text-ink">Estado de la venta</span>
               <select
                 name="salePaid"
-                defaultValue={initialIsPaid === false ? "0" : "1"}
+                value={salePaid ? "1" : "0"}
+                onChange={(e) => setSalePaid(e.target.value === "1")}
                 className="input w-fit"
               >
                 <option value="1">Pagada</option>
                 <option value="0">Sin pagar (fiado)</option>
               </select>
             </label>
+            {salePaid && (
+              <label className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium text-ink">Fecha de pago</span>
+                <input type="date" name="paidDate" defaultValue={initialPaidDate} className="input w-fit" />
+                {!initialPaidDate && (
+                  <span className="text-xs text-ink-faint">Si la dejás vacía, se toma la de hoy.</span>
+                )}
+              </label>
+            )}
             <label className="flex flex-col gap-1.5">
               <span className="text-sm font-medium text-ink">Estado del envío</span>
               <select

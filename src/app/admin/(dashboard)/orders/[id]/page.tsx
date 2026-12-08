@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { toDateInput } from "@/lib/payment-date";
+import { PaidDateField } from "./PaidDateField";
 import { notFound, redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { formatPrice } from "@/lib/products";
@@ -104,6 +106,13 @@ export default async function OrderDetailPage(
               channel={order.channel}
               saleState={saleState}
               shippingState={shippingState}
+            />
+          )}
+          {order.channel === "manual" && saleState === "paid" && (
+            <PaidDateField
+              key={order.paidAt?.getTime() ?? 0}
+              orderId={order.id}
+              value={order.paidAt ? toDateInput(order.paidAt) : ""}
             />
           )}
         </div>

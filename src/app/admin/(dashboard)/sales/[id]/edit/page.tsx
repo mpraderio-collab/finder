@@ -1,3 +1,4 @@
+import { toDateInput } from "@/lib/payment-date";
 import { notFound, redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { dedupeCustomersByName } from "@/lib/customers";
@@ -73,6 +74,7 @@ export default async function EditManualSalePage(
           initialShippingCost={order.shippingCost}
           initialNote={order.note ?? ""}
           initialIsPaid={order.isPaid}
+          initialPaidDate={order.isPaid && order.paidAt ? toDateInput(order.paidAt) : ""}
           initialShipped={order.status === "shipped"}
         />
       </div>

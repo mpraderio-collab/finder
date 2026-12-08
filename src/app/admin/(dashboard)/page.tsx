@@ -93,9 +93,15 @@ export default async function AdminDashboardPage() {
   ] = await Promise.all([
     // Ventas confirmadas (web + manuales) de los últimos 6 meses.
     db.order.findMany({
-      where: { status: { in: ["paid", "shipped"] }, createdAt: { gte: from } },
+      // Entran las vendidas en el rango y las cobradas en el rango aunque sean anteriores.
+      where: {
+        status: { in: ["paid", "shipped"] },
+        OR: [{ createdAt: { gte: from } }, { paidAt: { gte: from } }],
+      },
       select: {
         createdAt: true,
+        paidAt: true,
+        isPaid: true,
         total: true,
         shipmentId: true,
         actualShippingCost: true,
@@ -148,7 +154,9 @@ export default async function AdminDashboardPage() {
     }),
   ]);
 
-  // Ventas, margen y compras por mes. El margen descuenta el costo de la
+  // Ventas, margen y compras por mes. Las ventas y el margen cuentan en el mes en
+  // que se COBRARON (las fiadas todavía no suman; los pedidos web no guardan fecha
+  // de pago y usan la del pedido). El margen descuenta el costo de la
   // mercadería y el costo real de envío (salvo envíos agrupados, donde ese
   // costo es del grupo y no de cada pedido — ver /admin/orders/[id]).
   const rows = months.map((m) => ({ label: m.label, sales: 0, margin: 0, purchases: 0 }));
@@ -158,15 +166,18 @@ export default async function AdminDashboardPage() {
   let salesCountThisMonth = 0;
 
   for (const order of orders) {
-    const i = indexOf(order.createdAt);
-    if (i < 0) continue;
-    rows[i].sales += order.total;
-    rows[i].margin += calculateMargin(
-      order.total,
-      calculateCogs(order.items),
-      order.shipmentId ? null : order.actualShippingCost,
-    );
-    if (months[i].key === thisMonthKey) salesCountThisMonth += 1;
+    const i = order.isPaid ? indexOf(order.paidAt ?? order.createdAt) : -1;
+    if (i >= 0) {
+      rows[i].sales += order.total;
+      rows[i].margin += calculateMargin(
+        order.total,
+        calculateCogs(order.items),
+        order.shipmentId ? null : order.actualShippingCost,
+      );
+      if (months[i].key === thisMonthKey) salesCountThisMonth += 1;
+    }
+    // Los productos más vendidos siguen por fecha de venta, cobrada o no.
+    if (indexOf(order.createdAt) < 0) continue;
     for (const item of order.items) {
       const name = item.product.name;
       revenueByProduct.set(
@@ -218,7 +229,7 @@ export default async function AdminDashboardPage() {
     {
       label: "Ventas del mes",
       value: formatPrice(thisMonth.sales),
-      hint: `${salesCountThisMonth} ${salesCountThisMonth === 1 ? "venta" : "ventas"} · web y manuales`,
+      hint: `${salesCountThisMonth} ${salesCountThisMonth === 1 ? "venta cobrada" : "ventas cobradas"} · web y manuales`,
       tone: "in",
     },
     {
@@ -291,7 +302,7 @@ export default async function AdminDashboardPage() {
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <div className="rounded-xl border border-line bg-bg p-5">
           <p className="font-heading text-[15px] font-bold text-navy">Ventas por mes</p>
-          <p className="text-xs text-ink-faint">Últimos {rows.length} meses, facturación total</p>
+          <p className="text-xs text-ink-faint">Últimos {rows.length} meses, por fecha de cobro</p>
           <div className="mt-4">
             <BarChart
               data={rows.map((r) => ({ label: r.label, value: r.sales }))}

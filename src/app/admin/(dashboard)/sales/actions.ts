@@ -1,5 +1,6 @@
 "use server";
 
+import { parseDateInput } from "@/lib/payment-date";
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -198,6 +199,7 @@ export async function createAndFinalizeManualSale(
         data: {
           status: shipped ? "shipped" : "paid",
           isPaid,
+          paidAt: isPaid ? new Date() : null,
           channel: "manual",
           customerId,
           customerName: data.customerName,
@@ -412,6 +414,11 @@ export async function updatePaidManualSale(
           total: subtotal - discount + shippingCost,
           // Cobro y envío, tal como se eligieron en el formulario de edición.
           isPaid: formData.get("salePaid") !== "0",
+          // La fecha elegida; si quedó vacía, la que ya tenía o la de hoy.
+          paidAt:
+            formData.get("salePaid") === "0"
+              ? null
+              : (parseDateInput(formData.get("paidDate")) ?? order.paidAt ?? new Date()),
           status: formData.get("shipped") === "1" ? "shipped" : "paid",
         },
       });
@@ -485,7 +492,14 @@ export async function finalizeManualSale(
           }
         }
       }
-      await tx.order.update({ where: { id: orderId }, data: { status: shipped ? "shipped" : "paid", isPaid } });
+      await tx.order.update({
+        where: { id: orderId },
+        data: {
+          status: shipped ? "shipped" : "paid",
+          isPaid,
+          paidAt: isPaid ? new Date() : null,
+        },
+      });
     });
   } catch (err) {
     if (err instanceof ManualSaleError) return { error: err.message };
@@ -521,7 +535,29 @@ export async function setManualSalePaid(orderId: string, isPaid: boolean): Promi
   if (!order || order.channel !== "manual") return { error: "Esta venta no existe." };
   if (order.status === "draft") return { error: "Confirmá la venta antes de marcar el pago." };
 
-  await db.order.update({ where: { id: orderId }, data: { isPaid } });
+  await db.order.update({
+    where: { id: orderId },
+    // Al marcarla pagada toma la fecha actual (si ya lo estaba, conserva la suya).
+    data: { isPaid, paidAt: isPaid ? ((order.isPaid && order.paidAt) || new Date()) : null },
+  });
+
+  revalidateSalesPaths(orderId);
+  return {};
+}
+
+// Corrige a mano la fecha de pago de una venta ya cobrada.
+export async function setManualSalePaidDate(orderId: string, value: string): Promise<{ error?: string }> {
+  await requireAdmin();
+
+  const paidAt = parseDateInput(value);
+  if (!paidAt) return { error: "Elegí una fecha válida." };
+  const order = await db.order.findUnique({ where: { id: orderId } });
+  if (!order || order.channel !== "manual") return { error: "Esta venta no existe." };
+  if (!order.isPaid || order.status === "draft" || order.status === "cancelled") {
+    return { error: "Esta venta no está marcada como pagada." };
+  }
+
+  await db.order.update({ where: { id: orderId }, data: { paidAt } });
 
   revalidateSalesPaths(orderId);
   return {};

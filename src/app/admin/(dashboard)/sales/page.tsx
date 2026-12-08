@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
+import { formatArDate } from "@/lib/payment-date";
 import { db } from "@/lib/db";
 import { formatPrice } from "@/lib/products";
 import {
@@ -213,6 +214,9 @@ export default async function AdminSalesPage(
                   Venta
                 </th>
                 <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.08em] text-ink-faint">
+                  Fecha de pago
+                </th>
+                <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-[0.08em] text-ink-faint">
                   Envío
                 </th>
                 <th className="px-4 py-3" />
@@ -222,7 +226,7 @@ export default async function AdminSalesPage(
               {sales.map((sale) => (
                 <tr key={sale.id} className="border-b border-line-soft last:border-0">
                   <td className="px-4 py-3 text-ink-soft">
-                    {sale.createdAt.toLocaleDateString("es-AR")}
+                    {formatArDate(sale.createdAt)}
                   </td>
                   <td className="px-4 py-3">
                     <p className="font-medium text-ink">{sale.customerName}</p>
@@ -240,6 +244,9 @@ export default async function AdminSalesPage(
                     >
                       {saleStateLabels[saleStateOf(sale)]}
                     </span>
+                  </td>
+                  <td className="px-4 py-3 text-ink-soft">
+                    {saleStateOf(sale) === "paid" && sale.paidAt ? formatArDate(sale.paidAt) : "—"}
                   </td>
                   <td className="px-4 py-3">
                     {sale.status === "draft" || sale.status === "cancelled" ? (
