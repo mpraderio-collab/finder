@@ -562,3 +562,19 @@ export async function setManualSalePaidDate(orderId: string, value: string): Pro
   revalidateSalesPaths(orderId);
   return {};
 }
+
+// Corrige a mano la fecha de una venta manual (la de la factura / alta).
+export async function setManualSaleDate(orderId: string, value: string): Promise<{ error?: string }> {
+  await requireAdmin();
+
+  const createdAt = parseDateInput(value);
+  if (!createdAt) return { error: "Elegí una fecha válida." };
+  if (createdAt.getTime() > Date.now()) return { error: "La fecha no puede ser futura." };
+  const order = await db.order.findUnique({ where: { id: orderId } });
+  if (!order || order.channel !== "manual") return { error: "Esta venta no existe." };
+
+  await db.order.update({ where: { id: orderId }, data: { createdAt } });
+
+  revalidateSalesPaths(orderId);
+  return {};
+}

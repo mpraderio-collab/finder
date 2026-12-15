@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { toDateInput } from "@/lib/payment-date";
 import { PaidDateField } from "./PaidDateField";
+import { SaleDateField } from "./SaleDateField";
 import { notFound, redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { formatPrice } from "@/lib/products";
@@ -106,6 +107,14 @@ export default async function OrderDetailPage(
               channel={order.channel}
               saleState={saleState}
               shippingState={shippingState}
+            />
+          )}
+          {order.channel === "manual" && (
+            <SaleDateField
+              key={order.createdAt.getTime()}
+              orderId={order.id}
+              value={toDateInput(order.createdAt)}
+              max={toDateInput(new Date())}
             />
           )}
           {order.channel === "manual" && saleState === "paid" && (
