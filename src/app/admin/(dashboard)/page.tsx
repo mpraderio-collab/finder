@@ -2,7 +2,6 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { formatPrice } from "@/lib/products";
 import { calculateCogs, calculateMargin } from "@/lib/margin";
-import { purchaseStatusColors, purchaseStatusLabels } from "@/lib/purchase-status";
 import { BarChart } from "@/components/charts/BarChart";
 import { DonutChart } from "@/components/charts/DonutChart";
 import { GroupedBarChart } from "@/components/charts/GroupedBarChart";
@@ -85,7 +84,7 @@ export default async function AdminDashboardPage() {
     orders,
     unpaidOrders,
     receivedPurchases,
-    pendingPurchases,
+    draftSales,
     lowStock,
     activeProducts,
     soldLines,
@@ -125,11 +124,12 @@ export default async function AdminDashboardPage() {
       where: { status: "received", purchaseDate: { gte: from } },
       select: { purchaseDate: true, items: { select: { quantity: true, unitCostPesos: true } } },
     }),
-    db.purchase.findMany({
-      where: { status: { in: ["draft", "confirmed"] } },
-      orderBy: { purchaseDate: "asc" },
+    // Ventas manuales que todavía no se confirmaron.
+    db.order.findMany({
+      where: { channel: "manual", status: "draft" },
+      orderBy: { createdAt: "desc" },
       take: 6,
-      select: { id: true, status: true, purchaseDate: true, supplier: { select: { name: true } } },
+      select: { id: true, customerName: true, total: true, createdAt: true },
     }),
     db.product.findMany({
       where: { status: "active", stock: { lte: 3 } },
@@ -264,7 +264,7 @@ export default async function AdminDashboardPage() {
     <div>
       <h1 className="font-heading text-2xl font-extrabold text-navy">Resumen</h1>
       <p className="mt-1 text-sm text-ink-soft">
-        Un vistazo general a ventas, stock y compras de la tienda.
+        Un vistazo general a ventas, stock y borradores de la tienda.
       </p>
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -346,26 +346,24 @@ export default async function AdminDashboardPage() {
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <div className="rounded-xl border border-line bg-bg p-5">
           <div className="flex items-center justify-between">
-            <p className="font-heading text-[15px] font-bold text-navy">Compras a proveedores en curso</p>
-            <Link href="/admin/purchases" className="text-sm font-semibold text-blue hover:text-navy">
-              Ver compras →
+            <p className="font-heading text-[15px] font-bold text-navy">Borradores</p>
+            <Link href="/admin/sales?estado=draft" className="text-sm font-semibold text-blue hover:text-navy">
+              Ver borradores →
             </Link>
           </div>
-          {pendingPurchases.length === 0 ? (
-            <p className="mt-3 text-sm text-ink-soft">No hay compras pendientes.</p>
+          {draftSales.length === 0 ? (
+            <p className="mt-3 text-sm text-ink-soft">No hay ventas en borrador.</p>
           ) : (
             <ul className="mt-3 flex flex-col gap-2">
-              {pendingPurchases.map((p) => (
-                <li key={p.id} className="flex items-center justify-between text-sm">
-                  <Link href={`/admin/purchases/${p.id}`} className="text-ink-soft hover:text-blue">
-                    {p.supplier?.name ?? "Sin proveedor"}{" "}
-                    <span className="text-ink-faint">· {p.purchaseDate.toLocaleDateString("es-AR")}</span>
+              {draftSales.map((sale) => (
+                <li key={sale.id} className="flex items-center justify-between gap-3 text-sm">
+                  <Link href={`/admin/sales/${sale.id}/edit`} className="text-ink-soft hover:text-blue">
+                    {sale.customerName || "Sin cliente"}{" "}
+                    <span className="text-ink-faint">
+                      · {sale.createdAt.toLocaleDateString("es-AR", { timeZone: SALES_TZ })}
+                    </span>
                   </Link>
-                  <span
-                    className={`rounded-md px-2 py-0.5 text-xs font-semibold ${purchaseStatusColors[p.status]}`}
-                  >
-                    {purchaseStatusLabels[p.status]}
-                  </span>
+                  <span className="font-semibold text-navy">{formatPrice(sale.total)}</span>
                 </li>
               ))}
             </ul>
