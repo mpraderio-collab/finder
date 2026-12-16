@@ -85,6 +85,7 @@ export default async function AdminDashboardPage() {
     unpaidOrders,
     receivedPurchases,
     draftSales,
+    draftTotals,
     lowStock,
     activeProducts,
     soldLines,
@@ -130,6 +131,11 @@ export default async function AdminDashboardPage() {
       orderBy: { createdAt: "desc" },
       take: 6,
       select: { id: true, customerName: true, total: true, createdAt: true },
+    }),
+    db.order.aggregate({
+      where: { channel: "manual", status: "draft" },
+      _sum: { total: true },
+      _count: true,
     }),
     db.product.findMany({
       where: { status: "active", stock: { lte: 3 } },
@@ -245,10 +251,10 @@ export default async function AdminDashboardPage() {
       tone: unpaidTotal > 0 ? "out" : "neutral",
     },
     {
-      label: "Compras a proveedores del mes",
-      value: formatPrice(thisMonth.purchases),
-      hint: "Solo compras ya recibidas",
-      tone: "out",
+      label: "Borradores",
+      value: formatPrice(draftTotals._sum.total ?? 0),
+      hint: `${draftTotals._count} ${draftTotals._count === 1 ? "venta" : "ventas"} sin confirmar`,
+      tone: "neutral",
     },
   ];
   const statToneClass = {
