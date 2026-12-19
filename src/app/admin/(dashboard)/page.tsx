@@ -231,30 +231,45 @@ export default async function AdminDashboardPage() {
     })
     .slice(0, 6);
 
-  const stats: { label: string; value: string; hint?: string; tone: "in" | "out" | "neutral" }[] = [
+  // Detalle de cada tarjeta: el informe de ventas del mes en curso, las fiadas o los borradores.
+  const [thisYear, thisMonthNumber] = thisMonthKey.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(thisYear, thisMonthNumber, 0)).getUTCDate();
+  const monthReportHref = `/admin/reports/sales?from=${thisMonthKey}-01&to=${thisMonthKey}-${String(lastDay).padStart(2, "0")}`;
+
+  const stats: {
+    label: string;
+    value: string;
+    hint?: string;
+    tone: "in" | "out" | "neutral";
+    href: string;
+  }[] = [
     {
       label: "Ventas del mes",
       value: formatPrice(thisMonth.sales),
       hint: `${salesCountThisMonth} ${salesCountThisMonth === 1 ? "venta cobrada" : "ventas cobradas"} · web y manuales`,
       tone: "in",
+      href: monthReportHref,
     },
     {
       label: "Margen del mes",
       value: formatPrice(thisMonth.margin),
       hint: `${marginPercent.toFixed(1)}% · después de costo y envío`,
       tone: thisMonth.margin >= 0 ? "in" : "out",
+      href: monthReportHref,
     },
     {
       label: "Por cobrar a clientes",
       value: formatPrice(unpaidTotal),
       hint: `${unpaidOrders._count} ${unpaidOrders._count === 1 ? "venta" : "ventas"} sin cobrar`,
       tone: unpaidTotal > 0 ? "out" : "neutral",
+      href: "/admin/sales?estado=unpaid",
     },
     {
       label: "Borradores",
       value: formatPrice(draftTotals._sum.total ?? 0),
       hint: `${draftTotals._count} ${draftTotals._count === 1 ? "venta" : "ventas"} sin confirmar`,
       tone: "neutral",
+      href: "/admin/sales?estado=draft",
     },
   ];
   const statToneClass = {
@@ -275,13 +290,17 @@ export default async function AdminDashboardPage() {
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((stat) => (
-          <div key={stat.label} className="rounded-xl border border-line bg-bg p-[18px]">
+          <Link
+            key={stat.label}
+            href={stat.href}
+            className="rounded-xl border border-line bg-bg p-[18px] transition-colors hover:border-blue focus-visible:border-blue"
+          >
             <p className="text-[13px] text-ink-soft">{stat.label}</p>
             <p className={`mt-1 font-heading text-2xl font-extrabold ${statToneClass[stat.tone]}`}>
               {stat.value}
             </p>
             {stat.hint && <p className="mt-0.5 text-xs text-ink-faint">{stat.hint}</p>}
-          </div>
+          </Link>
         ))}
       </div>
 
